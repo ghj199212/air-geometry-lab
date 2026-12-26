@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>空中几何实验室 · 手势交互课件</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#070b1a;font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;color:#eaf2ff;user-select:none}
+  #stage{position:fixed;inset:0;overflow:hidden;background:radial-gradient(1200px 700px at 70% 20%,#1b2a5e 0%,#0a1130 45%,#05081a 100%)}
+  #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:none}
+  #cam.noMirror{transform:none}
+  #gl,#draw,#hud{position:absolute;inset:0;width:100%;height:100%}
+  #gl{pointer-events:none}
+  #draw{pointer-events:none}
+  #hud{pointer-events:none}
+  #touchLayer{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+  .glass{background:rgba(10,16,40,.72);backdrop-filter:blur(10px);border:1px solid rgba(120,180,255,.35);border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+  /* 顶栏 */
+  #topbar{position:absolute;top:14px;left:16px;right:16px;display:flex;align-items:center;gap:14px;padding:10px 16px;z-index:20}
+  #title{font-size:26px;font-weight:800;letter-spacing:2px;white-space:nowrap;background:linear-gradient(90deg,#6ee7ff,#a78bfa,#f9a8d4);-webkit-background-clip:text;background-clip:text;color:transparent}
+  #title small{display:block;font-size:12px;letter-spacing:4px;color:#9db8e8;-webkit-text-fill-color:#9db8e8;font-weight:400}
+  .tabs{display:flex;gap:8px;margin-left:10px}
+  .tab{font-size:20px;font-weight:700;padding:12px 26px;border-radius:12px;border:2px solid rgba(120,180,255,.4);background:rgba(30,45,95,.55);color:#cfe2ff;cursor:pointer;transition:.15s}
+  .tab.active{background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff;border-color:#7dd3fc;box-shadow:0 0 18px rgba(56,189,248,.55)}
+  .spacer{flex:1}
+  .tbtn{font-size:17px;font-weight:700;padding:11px 18px;border-radius:12px;border:2px solid rgba(120,180,255,.4);background:rgba(30,45,95,.55);color:#eaf2ff;cursor:pointer;white-space:nowrap}
+  .tbtn:active{transform:scale(.96)}
+  .tbtn.on{background:#0ea5e9;color:#fff}
+  #camSelect{font-size:16px;padding:10px;border-radius:12px;background:rgba(30,45,95,.8);color:#eaf2ff;border:2px solid rgba(120,180,255,.4);max-width:230px}
+  /* 侧边面板 */
+  .panel{position:absolute;top:110px;z-index:15;padding:16px;width:216px}
+  #drawPanel{left:16px}
+  #geoPanel{right:16px;width:238px}
+  .panel h3{font-size:17px;color:#9fd8ff;margin-bottom:12px;letter-spacing:2px}
+  .colors{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  .cdot{width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.35);cursor:pointer;margin:0 auto}
+  .cdot.active{border-color:#fff;box-shadow:0 0 14px currentColor;transform:scale(1.15)}
+  .rowLabel{font-size:15px;color:#b9cdf2;margin:8px 0 4px;display:flex;justify-content:space-between}
+  input[type=range]{width:100%;height:34px;accent-color:#38bdf8}
+  .pbtn{display:block;width:100%;font-size:18px;font-weight:700;padding:13px 0;margin-top:10px;border-radius:12px;border:2px solid rgba(120,180,255,.4);background:rgba(30,45,95,.6);color:#eaf2ff;cursor:pointer}
+  .pbtn:active{transform:scale(.97)}
+  .pbtn.danger{border-color:rgba(248,113,113,.6);color:#fecaca}
+  .pbtn.on{background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff}
+  .shapeGrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .sbtn{font-size:18px;font-weight:700;padding:14px 0;border-radius:12px;border:2px solid rgba(120,180,255,.35);background:rgba(30,45,95,.55);color:#dbeafe;cursor:pointer}
+  .sbtn.active{background:linear-gradient(135deg,#7c3aed,#db2777);color:#fff;border-color:#f0abfc;box-shadow:0 0 16px rgba(217,70,239,.5)}
+  .sbtn.wide{grid-column:span 2}
+  /* 信息卡 */
+  #infoCard{position:absolute;left:16px;bottom:86px;z-index:15;padding:14px 18px;max-width:400px}
+  #infoCard h2{font-size:26px;margin-bottom:6px}
+  #infoCard .meta{font-size:17px;color:#b9cdf2;line-height:1.55}
+  #infoCard .formula{font-size:17px;color:#fde68a;line-height:1.55;margin-top:4px}
+  /* 展开图/三视图 */
+  #diagram{position:absolute;right:270px;bottom:86px;z-index:16;padding:12px;display:none}
+  #diagram h3{font-size:18px;color:#9fd8ff;margin:2px 0 8px;letter-spacing:2px}
+  #diagramCanvas{background:rgba(248,250,255,.96);border-radius:10px;display:block}
+  /* 底部状态 */
+  #statusbar{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;z-index:20;padding:12px 30px;font-size:21px;font-weight:700;white-space:nowrap;border-radius:999px}
+  #statusbar .dot{display:inline-block;width:13px;height:13px;border-radius:50%;background:#f59e0b;margin-right:10px;vertical-align:middle}
+  #statusbar.ok .dot{background:#22c55e;box-shadow:0 0 12px #22c55e}
+  /* 启动遮罩 */
+  #startOverlay{position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:radial-gradient(1000px 600px at 50% 35%,rgba(37,58,140,.88),rgba(4,7,22,.94))}
+  .startCard{text-align:center;max-width:860px;padding:40px 50px}
+  .startCard h1{font-size:58px;letter-spacing:6px;background:linear-gradient(90deg,#6ee7ff,#a78bfa,#f9a8d4);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:14px}
+  .startCard p{font-size:21px;line-height:1.8;color:#c7d8f8}
+  .gestureRow{display:flex;gap:16px;justify-content:center;margin:26px 0 30px;flex-wrap:wrap}
+  .gcard{width:180px;padding:16px 10px;border-radius:16px;background:rgba(30,45,95,.6);border:1px solid rgba(120,180,255,.35)}
+  .gcard .icon{font-size:44px;line-height:1.2}
+  .gcard b{display:block;font-size:19px;margin:6px 0 4px}
+  .gcard span{font-size:15px;color:#a9c0ea;line-height:1.5;display:block}
+  #startBtn{font-size:28px;font-weight:800;letter-spacing:3px;padding:18px 64px;border:none;border-radius:999px;color:#fff;background:linear-gradient(135deg,#0ea5e9,#6366f1,#d946ef);cursor:pointer;box-shadow:0 10px 34px rgba(99,102,241,.6)}
+  #startBtn:active{transform:scale(.97)}
+  #noCamBtn{display:block;margin:18px auto 0;font-size:18px;color:#9db8e8;background:none;border:none;cursor:pointer;text-decoration:underline}
+  #startMsg{margin-top:16px;font-size:17px;color:#fca5a5;min-height:24px}
+  /* 帮助 */
+  #helpOverlay{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(3,6,18,.78)}
+  .helpCard{width:min(760px,92vw);padding:30px 38px}
+  .helpCard h2{font-size:30px;margin-bottom:16px}
+  .helpCard li{font-size:20px;line-height:1.9;margin-left:26px;color:#d7e5ff}
+  .helpCard .pbtn{width:220px;margin:22px auto 0}
+  .hidden{display:none!important}
+  @media (max-width:1100px){#title{font-size:20px}.tab{font-size:16px;padding:10px 14px}.panel{width:180px}#geoPanel{width:200px}#diagram{right:230px}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" autoplay playsinline muted></video>
+  <canvas id="gl"></canvas>
+  <canvas id="draw"></canvas>
+  <canvas id="hud"></canvas>
+  <div id="touchLayer"></div>
+
+  <div id="topbar" class="glass">
+    <div id="title">空中几何实验室<small>AIR GEOMETRY LAB</small></div>
+    <div class="tabs">
+      <button class="tab active" id="tabDraw">✋ 空中画板</button>
+      <button class="tab" id="tabGeo">🧊 几何体实验室</button>
+    </div>
+    <div class="spacer"></div>
+    <select id="camSelect" class="hidden" title="选择摄像头"></select>
+    <button class="tbtn" id="mirrorBtn">镜像：开</button>
+    <button class="tbtn" id="fullBtn">⛶ 全屏</button>
+    <button class="tbtn" id="helpBtn">？ 手势说明</button>
+  </div>
+
+  <div id="drawPanel" class="panel glass">
+    <h3>画笔</h3>
+    <div class="colors" id="colors"></div>
+    <div class="rowLabel"><span>粗细</span><span id="widthVal">8</span></div>
+    <input type="range" id="widthRange" min="3" max="26" value="8">
+    <button class="pbtn" id="undoBtn">↩ 撤销一笔</button>
+    <button class="pbtn danger" id="clearBtn">🗑 清空画板</button>
+    <button class="pbtn" id="shotBtn">📸 保存截图</button>
+  </div>
+
+  <div id="geoPanel" class="panel glass hidden">
+    <h3>选择几何体</h3>
+    <div class="shapeGrid" id="shapeGrid"></div>
+    <button class="pbtn on" id="labelBtn">顶点标注：开</button>
+    <button class="pbtn on" id="spinBtn">自动旋转：开</button>
+    <button class="pbtn" id="annotateBtn">✏ 捏合标注：关</button>
+    <button class="pbtn" id="netBtn">展开图</button>
+    <button class="pbtn" id="viewsBtn">三视图</button>
+    <button class="pbtn" id="resetBtn">⟲ 复位视角</button>
+  </div>
+
+  <div id="infoCard" class="glass hidden">
+    <h2 id="infoName">正方体</h2>
+    <div class="meta" id="infoMeta"></div>
+    <div class="formula" id="infoFormula"></div>
+  </div>
+
+  <div id="diagram" class="glass">
+    <h3 id="diagramTitle">展开图</h3>
+    <canvas id="diagramCanvas" width="560" height="380"></canvas>
+  </div>
+
+  <div id="statusbar" class="glass"><span class="dot"></span><span id="statusText">正在准备…</span></div>
+
+  <div id="startOverlay">
+    <div class="startCard">
+      <h1>空中几何实验室</h1>
+      <p>站在希沃大屏前，伸出手——你的手就是画笔，也能隔空托起、转动空间几何体。</p>
+      <div class="gestureRow">
+        <div class="gcard"><div class="icon">☝️</div><b>食指移动</b><span>光标跟随指尖</span></div>
+        <div class="gcard"><div class="icon">🤏</div><b>捏合手指</b><span>落笔在空中画线<br>松开停笔</span></div>
+        <div class="gcard"><div class="icon">🖐️</div><b>张开手掌挥动</b><span>旋转几何体</span></div>
+        <div class="gcard"><div class="icon">🙌</div><b>双手张合</b><span>放大 / 缩小几何体</span></div>
+      </div>
+      <button id="startBtn">开启摄像头 · 开始上课</button>
+      <button id="noCamBtn">没有摄像头？用鼠标 / 触控体验</button>
+      <div id="startMsg"></div>
+    </div>
+  </div>
+
+  <div id="helpOverlay">
+    <div class="helpCard glass">
+      <h2>手势与操作说明</h2>
+      <ul>
+        <li><b>空中画板</b>：食指指向作光标，拇指与食指<b>捏合</b>落笔，移动手画线，松开停笔。</li>
+        <li><b>几何体实验室</b>：张开手掌左右、上下挥动可旋转；捏合拖动也可旋转；双手张合缩放。</li>
+        <li>想在几何体上画标注，先点「捏合标注：开」，此时捏合改为画线。</li>
+        <li>站位建议：离屏幕 1~2 米，手掌完整出现在画面内，光线充足识别更稳。</li>
+        <li>所有功能都能用触控 / 鼠标操作：拖动旋转、滚轮缩放、直接在屏幕上画。</li>
+        <li>画面里出现的是展台而不是人时，用右上角下拉框切换摄像头。</li>
+      </ul>
+      <button class="pbtn" id="helpClose">知道了</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const stage=$("stage"),video=$("cam"),drawCv=$("draw"),hudCv=$("hud"),glCv=$("gl");
+const dctx=drawCv.getContext("2d"),hctx=hudCv.getContext("2d");
+let W=0,H=0,DPR=1;
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  W=stage.clientWidth;H=stage.clientHeight;
+  [drawCv,hudCv].forEach(c=>{c.width=W*DPR;c.height=H*DPR;});
+  dctx.setTransform(DPR,0,0,DPR,0,0);hctx.setTransform(DPR,0,0,DPR,0,0);
+  if(renderer){renderer.setSize(W,H);camera.aspect=W/H;camera.updateProjectionMatrix();}
+  redrawStrokes();
+}
+window.addEventListener("resize",resize);
+
+/* ---------- 状态 ---------- */
+let mode="draw";            // draw | geo
+let mirror=true;
+let camOn=false,handsReady=false,handsFailed=false;
+let penColor="#22d3ee",penWidth=8;
+let annotate=false,showLabels=true,autoSpin=true;
+let diagramKind=null;       // null | net | views
+const COLORS=["#22d3ee","#f472b6","#facc15","#4ade80","#a78bfa","#fb923c","#ffffff","#f87171"];
+
+function setStatus(text,ok){
+  $("statusText").textContent=text;
+  $("statusbar").classList.toggle("ok",!!ok);
+}
+
+/* ---------- 画板 ---------- */
+let strokes=[],currentStroke=null;
+function redrawStrokes(){
+  dctx.clearRect(0,0,W,H);
+  dctx.lineCap="round";dctx.lineJoin="round";
+  for(const s of strokes){
+    if(s.pts.length<2)continue;
+    dctx.strokeStyle=s.color;dctx.lineWidth=s.width*(W/1600||1);
+    dctx.shadowColor=s.color;dctx.shadowBlur=12;
+    dctx.beginPath();
+    dctx.moveTo(s.pts[0].x*W,s.pts[0].y*H);
+    for(let i=1;i<s.pts.length;i++)dctx.lineTo(s.pts[i].x*W,s.pts[i].y*H);
+    dctx.stroke();
+  }
+  dctx.shadowBlur=0;
+}
+function beginStroke(x,y){currentStroke={color:penColor,width:penWidth,pts:[{x:x/W,y:y/H}]};strokes.push(currentStroke);}
+function extendStroke(x,y){
+  if(!currentStroke)return;
+  const p=currentStroke.pts[currentStroke.pts.length-1];
+  if(Math.hypot(x-p.x*W,y-p.y*H)<4)return;
+  currentStroke.pts.push({x:x/W,y:y/H});redrawStrokes();
+}
+function endStroke(){if(currentStroke&&currentStroke.pts.length<2)strokes.pop();currentStroke=null;redrawStrokes();}
+$("undoBtn").onclick=()=>{strokes.pop();redrawStrokes();};
+$("clearBtn").onclick=()=>{strokes=[];currentStroke=null;redrawStrokes();};
+const colorsEl=$("colors");
+COLORS.forEach(c=>{
+  const d=document.createElement("div");d.className="cdot"+(c===penColor?" active":"");
+  d.style.background=c;d.style.color=c;
+  d.onclick=()=>{penColor=c;document.querySelectorAll(".cdot").forEach(e=>e.classList.remove("active"));d.classList.add("active");};
+  colorsEl.appendChild(d);
+});
+$("widthRange").oninput=e=>{penWidth=+e.target.value;$("widthVal").textContent=penWidth;};
+$("shotBtn").onclick=()=>{
+  const c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+  x.fillStyle="#0a1130";x.fillRect(0,0,W,H);
+  if(camOn&&video.videoWidth){
+    const s=Math.max(W/video.videoWidth,H/video.videoHeight);
+    const dw=video.videoWidth*s,dh=video.videoHeight*s;
+    x.save();if(mirror){x.translate(W,0);x.scale(-1,1);}
+    x.drawImage(video,(W-dw)/2,(H-dh)/2,dw,dh);x.restore();
+  }
+  if(mode==="geo")x.drawImage(glCv,0,0,W,H);
+  x.drawImage(drawCv,0,0,W,H);
+  const a=document.createElement("a");a.download="空中几何实验室-"+new Date().toLocaleTimeString("zh-CN",{hour12:false}).replace(/:/g,"")+".png";
+  a.href=c.toDataURL("image/png");a.click();
+};
+
+/* ---------- 几何体 ---------- */
+const SHAPES=[
+ {id:"cube",name:"正方体",color:0x38bdf8,meta:"6 个面 · 12 条棱 · 8 个顶点<br>每个面都是全等的正方形",formula:"棱长 a：表面积 S = 6a²，体积 V = a³"},
+ {id:"cuboid",name:"长方体",color:0x818cf8,meta:"6 个面 · 12 条棱 · 8 个顶点<br>相对的面全等",formula:"长 a 宽 b 高 c：S = 2(ab+bc+ca)，V = abc"},
+ {id:"prism",name:"三棱柱",color:0x34d399,meta:"5 个面 · 9 条棱 · 6 个顶点<br>两个底面是全等三角形",formula:"V = 底面积 × 高；侧面积 = 底面周长 × 高"},
+ {id:"pyramid",name:"四棱锥",color:0xfbbf24,meta:"5 个面 · 8 条棱 · 5 个顶点<br>底面是四边形，侧面是三角形",formula:"V = ⅓ × 底面积 × 高"},
+ {id:"cylinder",name:"圆柱",color:0xf472b6,meta:"2 个底面 + 1 个侧面<br>侧面展开是矩形",formula:"S = 2πr² + 2πrh，V = πr²h"},
+ {id:"cone",name:"圆锥",color:0xfb923c,meta:"1 个底面 + 1 个侧面<br>侧面展开是扇形",formula:"S = πr² + πrl，V = ⅓πr²h"},
+ {id:"sphere",name:"球",color:0xa78bfa,meta:"没有面、棱、顶点<br>球面不可展开成平面",formula:"S = 4πr²，V = 4⁄3πr³"},
+];
+let curShape="cube";
+let renderer=null,scene=null,camera=null,group=null,labelGroup=null;
+let rotX=-0.42,rotY=0.65,scaleF=1,targetScale=1;
+
+function makeLabel(text){
+  const c=document.createElement("canvas");c.width=c.height=128;
+  const x=c.getContext("2d");
+  x.beginPath();x.arc(64,64,46,0,Math.PI*2);x.fillStyle="rgba(8,15,40,.85)";x.fill();
+  x.lineWidth=5;x.strokeStyle="#7dd3fc";x.stroke();
+  x.fillStyle="#fff";x.font="bold 58px 'Microsoft YaHei',sans-serif";
+  x.textAlign="center";x.textBaseline="middle";x.fillText(text,64,68);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
+  sp.scale.set(0.42,0.42,1);return sp;
+}
+function circleLine(r,y,color,plane){
+  const pts=[];for(let i=0;i<=72;i++){const t=i/72*Math.PI*2;
+    if(plane==="xz")pts.push(new THREE.Vector3(Math.cos(t)*r,y,Math.sin(t)*r));
+    else if(plane==="xy")pts.push(new THREE.Vector3(Math.cos(t)*r,Math.sin(t)*r,y));
+    else pts.push(new THREE.Vector3(y,Math.cos(t)*r,Math.sin(t)*r));}
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({color:color,transparent:true,opacity:.95}));
+}
+function buildShape(id){
+  const def=SHAPES.find(s=>s.id===id);
+  while(group.children.length)group.remove(group.children[0]);
+  labelGroup=new THREE.Group();group.add(labelGroup);
+  let geo,verts=[];
+  const a=1.15;
+  if(id==="cube"){geo=new THREE.BoxGeometry(2.2,2.2,2.2);
+    verts=[[-a,-a,a],[a,-a,a],[a,a,a],[-a,a,a],[-a,-a,-a],[a,-a,-a],[a,a,-a],[-a,a,-a]];}
+  else if(id==="cuboid"){geo=new THREE.BoxGeometry(3,1.9,1.7);
+    verts=[[-1.5,-.95,.85],[1.5,-.95,.85],[1.5,.95,.85],[-1.5,.95,.85],[-1.5,-.95,-.85],[1.5,-.95,-.85],[1.5,.95,-.85],[-1.5,.95,-.85]];}
+  else if(id==="prism"){
+    geo=new THREE.CylinderGeometry(1.35,1.35,2.6,3,1);
+    geo.rotateZ(Math.PI/2);geo.rotateX(Math.PI);
+    // 三角形截面顶点（近似标注位置）
+    const r=1.35;for(const xx of[-1.3,1.3])for(let i=0;i<3;i++){const t=Math.PI/2+i*2*Math.PI/3;
+      verts.push([xx,Math.cos(t+Math.PI)*r*0+Math.sin(t)*r*0.92,Math.cos(t)*r*0.92]);}
+  }
+  else if(id==="pyramid"){geo=new THREE.ConeGeometry(1.75,2.5,4,1);geo.rotateY(Math.PI/4);
+    verts=[[-1.24,-1.25,1.24],[1.24,-1.25,1.24],[1.24,-1.25,-1.24],[-1.24,-1.25,-1.24],[0,1.25,0]];}
+  else if(id==="cylinder"){geo=new THREE.CylinderGeometry(1.25,1.25,2.5,64,1);
+    verts=[[0,1.25,0],[0,-1.25,0]];}
+  else if(id==="cone"){geo=new THREE.ConeGeometry(1.45,2.6,64,1);
+    verts=[[0,1.3,0],[0,-1.3,0]];}
+  else{geo=new THREE.SphereGeometry(1.45,48,32);verts=[[0,0,0]];}
+
+  const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({
+    color:def.color,transparent:true,opacity:.5,roughness:.25,metalness:.1,
+    side:THREE.DoubleSide,depthWrite:false}));
+  group.add(mesh);
+  const edge=new THREE.LineSegments(new THREE.EdgesGeometry(geo,18),
+    new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.95}));
+  group.add(edge);
+  if(id==="cylinder"){group.add(circleLine(1.25,1.25,0xffffff,"xz"));group.add(circleLine(1.25,-1.25,0xffffff,"xz"));}
+  if(id==="cone"){group.add(circleLine(1.45,-1.3,0xffffff,"xz"));}
+  if(id==="sphere"){group.add(circleLine(1.45,0,0xffffff,"xz"));
+    group.add(circleLine(1.45,0,0xd8b4fe,"xy"));group.add(circleLine(1.45,0,0xd8b4fe,"yz"));}
+  const names=id==="sphere"?["O"]:(id==="cylinder"||id==="cone")?["O₁","O₂"]:
+    (id==="pyramid"?["A","B","C","D","P"]:["A","B","C","D","A₁","B₁","C₁","D₁"]);
+  verts.forEach((v,i)=>{
+    if(!names[i])return;
+    const sp=makeLabel(names[i]);
+    const len=Math.hypot(v[0],v[1],v[2])||1,off=len?1.22:1;
+    sp.position.set(v[0]*off,v[1]*off+(len<0.1?0:0.08),v[2]*off);
+    labelGroup.add(sp);
+    const dot=new THREE.Mesh(new THREE.SphereGeometry(.055,16,16),
+      new THREE.MeshBasicMaterial({color:0xffffff}));
+    dot.position.set(v[0],v[1],v[2]);labelGroup.add(dot);
+  });
+  labelGroup.visible=showLabels;
+  $("infoName").textContent=def.name;
+  $("infoMeta").innerHTML=def.meta;
+  $("infoFormula").textContent=def.formula;
+}
+function initThree(){
+  if(typeof THREE==="undefined"){setStatus("3D 库加载失败，请检查网络后刷新",false);return;}
+  renderer=new THREE.WebGLRenderer({canvas:glCv,alpha:true,antialias:true,preserveDrawingBuffer:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(45,1,0.1,100);camera.position.z=7.2;
+  scene.add(new THREE.AmbientLight(0xffffff,.85));
+  const dl=new THREE.DirectionalLight(0xffffff,1.1);dl.position.set(4,6,6);scene.add(dl);
+  const dl2=new THREE.DirectionalLight(0x88ccff,.5);dl2.position.set(-5,-3,4);scene.add(dl2);
+  group=new THREE.Group();scene.add(group);
+  buildShape(curShape);
+  (function loop(){
+    requestAnimationFrame(loop);
+    if(mode!=="geo")return;
+    if(autoSpin&&!dragging&&!handActive)rotY+=0.006;
+    scaleF+=(targetScale-scaleF)*0.12;
+    group.rotation.set(rotX,rotY,0);
+    group.scale.setScalar(scaleF);
+    group.position.x=W>1100?0.55:0;
+    renderer.render(scene,camera);
+  })();
+}
+const shapeGrid=$("shapeGrid");
+SHAPES.forEach(s=>{
+  const b=document.createElement("button");
+  b.className="sbtn"+(s.id==="sphere"?" wide":"")+(s.id===curShape?" active":"");
+  b.textContent=s.name;b.dataset.id=s.id;
+  b.onclick=()=>{curShape=s.id;
+    document.querySelectorAll(".sbtn").forEach(e=>e.classList.toggle("active",e.dataset.id===curShape));
+    if(group)buildShape(curShape);
+    if(diagramKind)drawDiagram();};
+  shapeGrid.appendChild(b);
+});
+$("labelBtn").onclick=e=>{showLabels=!showLabels;if(labelGroup)labelGroup.visible=showLabels;
+  e.target.textContent="顶点标注："+(showLabels?"开":"关");e.target.classList.toggle("on",showLabels);};
+$("spinBtn").onclick=e=>{autoSpin=!autoSpin;
+  e.target.textContent="自动旋转："+(autoSpin?"开":"关");e.target.classList.toggle("on",autoSpin);};
+$("annotateBtn").onclick=e=>{annotate=!annotate;
+  e.target.textContent="✏ 捏合标注："+(annotate?"开":"关");e.target.classList.toggle("on",annotate);};
+$("resetBtn").onclick=()=>{rotX=-0.42;rotY=0.65;targetScale=1;};
+$("netBtn").onclick=()=>toggleDiagram("net");
+$("viewsBtn").onclick=()=>toggleDiagram("views");
+function toggleDiagram(kind){
+  diagramKind=(diagramKind===kind)?null:kind;
+  $("diagram").style.display=diagramKind?"block":"none";
+  $("netBtn").classList.toggle("on",diagramKind==="net");
+  $("viewsBtn").classList.toggle("on",diagramKind==="views");
+  if(diagramKind)drawDiagram();
+}
+
+/* ---------- 展开图与三视图（示意） ---------- */
+function drawDiagram(){
+  const cv=$("diagramCanvas"),x=cv.getContext("2d");
+  x.clearRect(0,0,560,380);
+  x.strokeStyle="#1e3a8a";x.lineWidth=3;x.fillStyle="rgba(56,189,248,.18)";
+  x.font="bold 20px 'Microsoft YaHei',sans-serif";x.textAlign="center";
+  const R=(a,b,w,h)=>{x.beginPath();x.rect(a,b,w,h);x.fill();x.stroke();};
+  const C=(a,b,r)=>{x.beginPath();x.arc(a,b,r,0,Math.PI*2);x.fill();x.stroke();};
+  const T=(p1,p2,p3)=>{x.beginPath();x.moveTo(...p1);x.lineTo(...p2);x.lineTo(...p3);x.closePath();x.fill();x.stroke();};
+  const L=(t,a,b)=>{x.fillStyle="#1e3a8a";x.fillText(t,a,b);x.fillStyle="rgba(56,189,248,.18)";};
+  const id=curShape;
+  if(diagramKind==="net"){
+    $("diagramTitle").textContent=SHAPES.find(s=>s.id===id).name+" · 展开图";
+    if(id==="cube"){const s=78,ox=115,oy=55;R(ox+s,oy,s,s);R(ox,oy+s,s,s);R(ox+s,oy+s,s,s);R(ox+2*s,oy+s,s,s);R(ox+3*s,oy+s,s,s);R(ox+s,oy+2*s,s,s);}
+    else if(id==="cuboid"){R(190,30,180,62);R(95,92,95,120);R(190,92,180,120);R(370,92,95,120);R(190,212,180,62);R(190,274,180,62);}
+    else if(id==="prism"){R(120,110,110,160);R(230,110,110,160);R(340,110,110,160);T([120,110],[230,110],[175,25]);T([230,270],[340,270],[285,355]);}
+    else if(id==="pyramid"){R(215,125,130,130);T([215,125],[345,125],[280,25]);T([215,255],[345,255],[280,355]);T([215,125],[215,255],[115,190]);T([345,125],[345,255],[445,190]);}
+    else if(id==="cylinder"){C(280,62,52);R(175,122,210,150);C(280,330,52);L("2πr",280,205);}
+    else if(id==="cone"){x.beginPath();x.moveTo(280,45);x.arc(280,45,215,Math.PI*0.22,Math.PI*0.78);x.closePath();x.fill();x.stroke();C(280,322,50);L("扇形",280,150);}
+    else{x.font="bold 30px 'Microsoft YaHei',sans-serif";L("球面不可展开成平面图形",280,175);
+      x.font="20px 'Microsoft YaHei',sans-serif";L("（地图投影都会产生变形）",280,220);C(280,300,42);}
+  }else{
+    $("diagramTitle").textContent=SHAPES.find(s=>s.id===id).name+" · 三视图";
+    const boxes=[[30,"主视图"],[205,"左视图"],[380,"俯视图"]];
+    boxes.forEach(([ox,t])=>{x.strokeStyle="#94a3b8";x.lineWidth=2;x.strokeRect(ox,40,150,250);
+      x.strokeStyle="#1e3a8a";x.lineWidth=3;L(t,ox+75,335);});
+    const P=(i,fn)=>{x.save();x.translate(boxes[i][0]+75,165);fn();x.restore();};
+    if(id==="cube"){for(let i=0;i<3;i++)P(i,()=>R(-55,-55,110,110));}
+    else if(id==="cuboid"){P(0,()=>R(-65,-42,130,84));P(1,()=>R(-40,-42,80,84));P(2,()=>R(-65,-40,130,80));}
+    else if(id==="prism"){P(0,()=>R(-65,-45,130,90));P(1,()=>T([-50,45],[50,45],[0,-50]));P(2,()=>R(-65,-45,130,90));}
+    else if(id==="pyramid"){P(0,()=>T([-60,55],[60,55],[0,-65]));P(1,()=>T([-60,55],[60,55],[0,-65]));
+      P(2,()=>{R(-55,-55,110,110);x.beginPath();x.moveTo(-55,-55);x.lineTo(55,55);x.moveTo(55,-55);x.lineTo(-55,55);x.stroke();});}
+    else if(id==="cylinder"){P(0,()=>R(-45,-65,90,130));P(1,()=>R(-45,-65,90,130));P(2,()=>C(0,0,55));}
+    else if(id==="cone"){P(0,()=>T([-55,60],[55,60],[0,-70]));P(1,()=>T([-55,60],[55,60],[0,-70]));
+      P(2,()=>{C(0,0,58);x.fillStyle="#1e3a8a";x.beginPath();x.arc(0,0,4,0,Math.PI*2);x.fill();x.fillStyle="rgba(56,189,248,.18)";});}
+    else{for(let i=0;i<3;i++)P(i,()=>C(0,0,58));}
+  }
+}
+
+/* ---------- 模式切换 ---------- */
+function setMode(m){
+  mode=m;
+  $("tabDraw").classList.toggle("active",m==="draw");
+  $("tabGeo").classList.toggle("active",m==="geo");
+  $("drawPanel").classList.toggle("hidden",m!=="draw");
+  $("geoPanel").classList.toggle("hidden",m!=="geo");
+  $("infoCard").classList.toggle("hidden",m!=="geo");
+  glCv.style.display=m==="geo"?"block":"none";
+  if(m!=="geo"&&diagramKind)toggleDiagram(diagramKind);
+  endStroke();
+  setStatus(m==="draw"?"空中画板：捏合手指落笔，松开停笔":"几何体实验室：张开手掌挥动旋转，双手张合缩放",camOn);
+}
+$("tabDraw").onclick=()=>setMode("draw");
+$("tabGeo").onclick=()=>setMode("geo");
+$("mirrorBtn").onclick=e=>{mirror=!mirror;video.classList.toggle("noMirror",!mirror);
+  e.target.textContent="镜像："+(mirror?"开":"关");};
+$("fullBtn").onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(()=>{});};
+$("helpBtn").onclick=()=>$("helpOverlay").style.display="flex";
+$("helpClose").onclick=()=>$("helpOverlay").style.display="none";
+
+/* ---------- 鼠标 / 触控 ---------- */
+let dragging=false,lastPX=0,lastPY=0;
+const touch=$("touchLayer");
+touch.addEventListener("pointerdown",e=>{
+  touch.setPointerCapture(e.pointerId);dragging=true;lastPX=e.clientX;lastPY=e.clientY;
+  if(mode==="draw"||annotate)beginStroke(e.clientX,e.clientY);
+});
+touch.addEventListener("pointermove",e=>{
+  if(!dragging)return;
+  if(mode==="draw"||annotate)extendStroke(e.clientX,e.clientY);
+  else{rotY+=(e.clientX-lastPX)*0.01;rotX+=(e.clientY-lastPY)*0.01;
+    rotX=Math.max(-1.5,Math.min(1.5,rotX));}
+  lastPX=e.clientX;lastPY=e.clientY;
+});
+const endPointer=()=>{dragging=false;endStroke();};
+touch.addEventListener("pointerup",endPointer);
+touch.addEventListener("pointercancel",endPointer);
+touch.addEventListener("wheel",e=>{if(mode==="geo"){e.preventDefault();
+  targetScale=Math.max(.45,Math.min(2.4,targetScale*(e.deltaY<0?1.1:0.9)));}},{passive:false});
+
+/* ---------- 摄像头 ---------- */
+let stream=null;
+async function startCamera(deviceId){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  const constraints={audio:false,video:deviceId?{deviceId:{exact:deviceId},width:{ideal:1280},height:{ideal:720}}
+    :{facingMode:"user",width:{ideal:1280},height:{ideal:720}}};
+  stream=await navigator.mediaDevices.getUserMedia(constraints);
+  video.srcObject=stream;video.style.display="block";camOn=true;
+  await video.play().catch(()=>{});
+  const devices=await navigator.mediaDevices.enumerateDevices().catch(()=>[]);
+  const cams=devices.filter(d=>d.kind==="videoinput");
+  if(cams.length>1){
+    const sel=$("camSelect");sel.innerHTML="";sel.classList.remove("hidden");
+    const cur=stream.getVideoTracks()[0].getSettings().deviceId;
+    cams.forEach((c,i)=>{const o=document.createElement("option");o.value=c.deviceId;
+      o.textContent=c.label||("摄像头 "+(i+1));if(c.deviceId===cur)o.selected=true;sel.appendChild(o);});
+  }
+}
+$("camSelect").onchange=e=>startCamera(e.target.value).catch(err=>setStatus("切换摄像头失败："+err.message,false));
+
+/* ---------- 手部识别 ---------- */
+let hands=null,sending=false,handActive=false;
+let cursor={x:-100,y:-100,tx:-100,ty:-100,seen:false};
+let pinching=false,palmPrev=null,twoHandDist=null;
+const HAND_CONNECTIONS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function mapPoint(lm){
+  const vw=video.videoWidth||1280,vh=video.videoHeight||720;
+  const s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;
+  const nx=mirror?1-lm.x:lm.x;
+  return{x:(W-dw)/2+nx*dw,y:(H-dh)/2+lm.y*dh};
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function onResults(res){
+  hctx.clearRect(0,0,W,H);
+  const list=(res.multiHandLandmarks||[]).map(lms=>lms.map(mapPoint));
+  handActive=list.length>0;
+  if(!handActive){
+    cursor.seen=false;pinching=false;palmPrev=null;twoHandDist=null;endStroke();
+    if(camOn&&handsReady)setStatus("未检测到手：把手伸到画面中央，离屏幕 1~2 米",false);
+    return;
+  }
+  // 画手部骨架
+  for(const pts of list){
+    hctx.strokeStyle="rgba(103,232,249,.75)";hctx.lineWidth=3;hctx.lineCap="round";
+    hctx.beginPath();
+    for(const[a,b]of HAND_CONNECTIONS){hctx.moveTo(pts[a].x,pts[a].y);hctx.lineTo(pts[b].x,pts[b].y);}
+    hctx.stroke();
+    hctx.fillStyle="#fff";
+    for(const p of pts){hctx.beginPath();hctx.arc(p.x,p.y,4,0,Math.PI*2);hctx.fill();}
+  }
+  const hand=list[0];
+  const tip=hand[8],thumb=hand[4],wrist=hand[0],midMcp=hand[9];
+  const handSize=Math.max(dist(wrist,midMcp),1);
+  const pinchRatio=dist(tip,thumb)/handSize;
+  if(!pinching&&pinchRatio<0.38)pinching=true;
+  else if(pinching&&pinchRatio>0.55)pinching=false;
+  // 光标平滑
+  cursor.tx=(tip.x+thumb.x)/2;cursor.ty=(tip.y+thumb.y)/2;
+  if(!cursor.seen){cursor.x=cursor.tx;cursor.y=cursor.ty;cursor.seen=true;}
+  cursor.x+=(cursor.tx-cursor.x)*0.5;cursor.y+=(cursor.ty-cursor.y)*0.5;
+  // 光标光点
+  const r=pinching?16:11;
+  const grad=hctx.createRadialGradient(cursor.x,cursor.y,0,cursor.x,cursor.y,r*2.2);
+  grad.addColorStop(0,pinching?"rgba(244,114,182,.95)":"rgba(103,232,249,.9)");
+  grad.addColorStop(1,"rgba(103,232,249,0)");
+  hctx.fillStyle=grad;hctx.beginPath();hctx.arc(cursor.x,cursor.y,r*2.2,0,Math.PI*2);hctx.fill();
+  hctx.strokeStyle="#fff";hctx.lineWidth=2.5;
+  hctx.beginPath();hctx.arc(cursor.x,cursor.y,r,0,Math.PI*2);hctx.stroke();
+
+  const palm={x:(hand[0].x+hand[5].x+hand[9].x+hand[13].x+hand[17].x)/5,
+              y:(hand[0].y+hand[5].y+hand[9].y+hand[13].y+hand[17].y)/5};
+  // 双手缩放
+  if(list.length>=2&&mode==="geo"){
+    const h2=list[1];
+    const palm2={x:(h2[0].x+h2[9].x)/2,y:(h2[0].y+h2[9].y)/2};
+    const d=dist(palm,palm2);
+    if(twoHandDist)targetScale=Math.max(.45,Math.min(2.4,targetScale*d/twoHandDist));
+    twoHandDist=d;palmPrev=null;endStroke();
+    setStatus("双手张合缩放中",true);return;
+  }
+  twoHandDist=null;
+
+  if(mode==="draw"||annotate){
+    if(pinching){
+      if(!currentStroke)beginStroke(cursor.x,cursor.y);else extendStroke(cursor.x,cursor.y);
+      setStatus("✏ 画线中…松开手指停笔",true);
+    }else{
+      endStroke();
+      setStatus(mode==="draw"?"捏合手指落笔，松开停笔":"标注模式：捏合在几何体上画线",true);
+    }
+    palmPrev=null;return;
+  }
+  // 几何模式：捏合拖动 或 张掌挥动 旋转
+  const fingersUp=[8,12,16,20].filter(t=>dist(hand[t],wrist)>dist(hand[t-2],wrist)*1.15).length;
+  const anchor=pinching?cursor:palm;
+  if(pinching||fingersUp>=3){
+    if(palmPrev){
+      rotY+=(anchor.x-palmPrev.x)*0.009;
+      rotX+=(anchor.y-palmPrev.y)*0.009;
+      rotX=Math.max(-1.5,Math.min(1.5,rotX));
+    }
+    palmPrev={x:anchor.x,y:anchor.y};
+    setStatus(pinching?"捏合拖动旋转中":"🖐 张掌挥动旋转中 · 双手张合可缩放",true);
+  }else{
+    palmPrev=null;
+    setStatus("张开手掌挥动旋转，或捏合拖动",true);
+  }
+}
+async function initHands(){
+  if(typeof Hands==="undefined")throw new Error("手部识别库加载失败");
+  hands=new Hands({locateFile:f=>"https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/"+f});
+  hands.setOptions({maxNumHands:2,modelComplexity:1,minDetectionConfidence:0.6,minTrackingConfidence:0.6});
+  hands.onResults(onResults);
+  await hands.initialize();
+  handsReady=true;
+  (async function loop(){
+    requestAnimationFrame(loop);
+    if(!camOn||sending||video.readyState<2)return;
+    sending=true;
+    try{await hands.send({image:video});}catch(e){}
+    sending=false;
+  })();
+}
+
+/* ---------- 启动 ---------- */
+$("startBtn").onclick=async()=>{
+  const msg=$("startMsg");msg.textContent="";
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    msg.textContent="当前浏览器不支持摄像头调用，请用希沃上的 Edge 打开本页（网址需为 https）。";return;
+  }
+  $("startBtn").textContent="正在开启摄像头…";
+  try{
+    await startCamera();
+  }catch(e){
+    $("startBtn").textContent="开启摄像头 · 开始上课";
+    msg.textContent=e.name==="NotAllowedError"
+      ?"摄像头权限被拒绝：请点地址栏左侧图标，把摄像头改为「允许」后重试。"
+      :"摄像头开启失败（"+e.message+"）。可先用鼠标/触控体验。";
+    return;
+  }
+  $("startOverlay").style.display="none";
+  setStatus("摄像头已开启，正在加载手部识别模型（首次约需十几秒）…",false);
+  try{
+    await initHands();
+    setStatus("识别就绪：把手伸到画面中央试试",true);
+  }catch(e){
+    handsFailed=true;
+    setStatus("手部识别模型加载失败（请检查网络），可先用触控/鼠标操作",false);
+  }
+};
+$("noCamBtn").onclick=()=>{
+  $("startOverlay").style.display="none";
+  setStatus("触控模式：直接在屏幕上画，拖动旋转几何体",true);
+};
+initThree();
+resize();
+setMode("draw");
+setStatus("点「开启摄像头」开始",false);
+</script>
+</body>
+</html>
